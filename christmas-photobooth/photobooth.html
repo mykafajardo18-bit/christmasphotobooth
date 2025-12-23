@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Christmas Photobooth</title>
+
+<style>
+body {
+  margin: 0;
+  background: #000;
+  display: flex;
+  justify-content: center;
+}
+
+.screen {
+  position: relative;
+  width: 1400px;
+  height: 800px;
+  background: url("screen-layout.png") no-repeat center;
+  background-size: contain;
+}
+
+/* CAMERA */
+video {
+  position: absolute;
+  top: 140px;
+  left: 80px;
+  width: 720px;
+  height: 520px;
+  object-fit: cover;
+  transform: scaleX(-1);
+  border-radius: 30px;
+}
+
+/* COUNTDOWN */
+.countdown {
+  position: absolute;
+  top: 380px;
+  left: 440px;
+  transform: translate(-50%, -50%);
+  font-size: 120px;
+  color: white;
+  text-shadow: 0 0 20px black;
+  display: none;
+}
+
+/* BUTTONS */
+button {
+  padding: 18px 45px;
+  font-size: 26px;
+  border-radius: 50px;
+  border: none;
+  background: #b30000;
+  color: white;
+  cursor: pointer;
+  position: absolute;
+}
+
+#startBtn {
+  bottom: 40px;
+  left: 200px;
+}
+
+#downloadBtn {
+  bottom: 40px;
+  left: 420px;
+}
+
+/* STRIP PREVIEW */
+.strip-preview {
+  position: absolute;
+  top: 90px;
+  right: 90px;
+  width: 220px;
+}
+
+.strip-preview img {
+  width: 180px;
+  height: 135px;
+  margin-bottom: 18px;
+  object-fit: cover;
+  transform: scaleX(-1);
+  background: white;
+}
+</style>
+</head>
+
+<body>
+
+<div class="screen">
+
+  <video id="video" autoplay playsinline></video>
+  <div id="countdown" class="countdown"></div>
+
+  <button id="startBtn">Start</button>
+  <button id="downloadBtn">Download</button>
+
+  <div class="strip-preview">
+    <img id="thumb1">
+    <img id="thumb2">
+    <img id="thumb3">
+    <img id="thumb4">
+  </div>
+
+</div>
+
+<canvas id="hiddenCanvas" width="1280" height="960" style="display:none;"></canvas>
+
+<script>
+const video = document.getElementById("video");
+const startBtn = document.getElementById("startBtn");
+const downloadBtn = document.getElementById("downloadBtn");
+const countdownEl = document.getElementById("countdown");
+const canvas = document.getElementById("hiddenCanvas");
+const ctx = canvas.getContext("2d");
+
+const thumbs = [
+  document.getElementById("thumb1"),
+  document.getElementById("thumb2"),
+  document.getElementById("thumb3"),
+  document.getElementById("thumb4")
+];
+
+let photos = [];
+let currentShot = 0;
+
+// CAMERA
+navigator.mediaDevices.getUserMedia({ video: true })
+  .then(stream => video.srcObject = stream)
+  .catch(() => alert("Camera blocked! Please allow camera access."));
+
+// START
+startBtn.onclick = async () => {
+  photos = [];
+  currentShot = 0;
+
+  for (let i = 0; i < 4; i++) {
+    await countdown(3);
+    takePhoto();
+    await sleep(500);
+  }
+};
+
+// COUNTDOWN
+function countdown(seconds) {
+  return new Promise(resolve => {
+    countdownEl.style.display = "block";
+    let count = seconds;
+    countdownEl.textContent = count;
+
+    const timer = setInterval(() => {
+      count--;
+      if (count === 0) {
+        clearInterval(timer);
+        countdownEl.style.display = "none";
+        resolve();
+      } else {
+        countdownEl.textContent = count;
+      }
+    }, 1000);
+  });
+}
+
+// TAKE PHOTO
+function takePhoto() {
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  const img = canvas.toDataURL("image/png");
+  photos.push(img);
+  thumbs[currentShot].src = img;
+  currentShot++;
+}
+
+// DOWNLOAD STRIP
+downloadBtn.onclick = () => {
+  if (photos.length !== 4) {
+    alert("Take 4 photos first!");
+    return;
+  }
+
+  // Set canvas size to match your strip image
+  const stripCanvas = document.createElement("canvas");
+  const stripWidth = 400; // match your strip image width
+  const stripHeight = 1400; // change this to match your new strip height
+  stripCanvas.width = stripWidth;
+  stripCanvas.height = stripHeight;
+  const stripCtx = stripCanvas.getContext("2d");
+
+  const bg = new Image();
+  bg.src = "photostrip.png";
+  bg.onload = () => {
+    stripCtx.drawImage(bg, 0, 0, stripWidth, stripHeight);
+
+    // Dynamic spacing
+    const photoWidth = 344;
+    const photoHeight = 259;
+    const marginX = 28; // distance from left edge
+    const spacingY = (stripHeight - 2 * marginX - photoHeight * photos.length) / (photos.length - 1);
+
+    photos.forEach((src, i) => {
+      const im = new Image();
+      im.src = src;
+      im.onload = () => {
+        stripCtx.save();
+        stripCtx.translate(marginX + photoWidth, marginX + i * (photoHeight + spacingY));
+        stripCtx.scale(-1, 1);
+        stripCtx.drawImage(im, 0, 0, photoWidth, photoHeight);
+        stripCtx.restore();
+
+        // Trigger download after last image
+        if (i === photos.length - 1) {
+          const a = document.createElement("a");
+          a.download = "christmas_photostrip.png";
+          a.href = stripCanvas.toDataURL();
+          a.click();
+        }
+      };
+    });
+  };
+};
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+</script>
+
+</body>
+</html>
